@@ -2,6 +2,8 @@
 
 A confidential voting system built on Solana using Arcium MPC (Multi-Party Computation) that enables private, encrypted voting with verifiable results. This project demonstrates how to build privacy-preserving applications on Solana using Arcium's confidential computing infrastructure.
 
+![Encrypted Votes](assets/encryptedvotes.png)
+
 ## Overview
 
 This voting system provides a secure and privacy-preserving solution for conducting polls and elections on the Solana blockchain. By leveraging Arcium's MPC network, the system ensures that individual votes remain encrypted and private throughout the voting process, while still enabling verifiable and transparent results.
