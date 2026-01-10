@@ -67,6 +67,7 @@ describe("WsMpcVotes", () => {
   const clusterAccount = getClusterAccount();
 
   it("Vote Test", async () => {
+    const POLL_IDS = [420, 421, 422];
     const owner = readKpJson(`/Users/air/.config/solana/local.json`);
     const mxePublicKey = await getMXEPublicKeyWithRetry(
       provider as anchor.AnchorProvider,
@@ -104,7 +105,155 @@ describe("WsMpcVotes", () => {
       "Reveal result computation definition initialized with signature",
       initRRSig
     );
+    const privateKey = x25519.utils.randomSecretKey();
+    const publicKey = x25519.getPublicKey(privateKey);
+    const sharedSecret = x25519.getSharedSecret(privateKey, mxePublicKey);
 
+    console.log("Private key is", privateKey);
+    console.log("Public key is", publicKey);
+    console.log("Shared secret is", sharedSecret);
+    const cipher = new RescueCipher(sharedSecret);
+    // Create multiple polls
+    for (const POLL_ID of POLL_IDS) {
+      const pollNonce = randomBytes(16);
+
+      const pollComputationOffset = new anchor.BN(randomBytes(8), "hex");
+
+      const pollSig = await program.methods
+        .createNewPoll(
+          pollComputationOffset,
+          POLL_ID,
+          `Poll ${POLL_ID}: $SOL to 500?`,
+          new anchor.BN(deserializeLE(pollNonce).toString())
+        )
+        .accountsPartial({
+          computationAccount: getComputationAccAddress(
+            getArciumEnv().arciumClusterOffset,
+            pollComputationOffset
+          ),
+          clusterAccount: clusterAccount,
+          mxeAccount: getMXEAccAddress(program.programId),
+          mempoolAccount: getMempoolAccAddress(getArciumEnv().arciumClusterOffset),
+          executingPool: getExecutingPoolAccAddress(getArciumEnv().arciumClusterOffset),
+          compDefAccount: getCompDefAccAddress(
+            program.programId,
+            Buffer.from(getCompDefAccOffset("init_vote_stats")).readUInt32LE()
+          ),
+        })
+        .rpc({ skipPreflight: true, commitment: "confirmed" });
+
+      console.log(`Poll ${POLL_ID} created with signature`, pollSig);
+
+      const finalizePollSig = await awaitComputationFinalization(
+        provider as anchor.AnchorProvider,
+        pollComputationOffset,
+        program.programId,
+        "confirmed"
+      );
+      console.log(`Finalize poll ${POLL_ID} sig is `, finalizePollSig);
+    }
+// Vote Casting Phase
+const voteOutcomes = [true, false, true]; 
+for (let i = 0; i < POLL_IDS.length; i++) {
+  const POLL_ID = POLL_IDS[i];
+  const vote = BigInt(voteOutcomes[i]);
+  const plaintext = [vote];
+
+  const nonce = randomBytes(16);
+  const ciphertext = cipher.encrypt(plaintext, nonce);
+
+  const voteEventPromise = awaitEvent("voteEvent");
+
+  console.log(`Voting for poll ${POLL_ID}`);
+
+  const voteComputationOffset = new anchor.BN(randomBytes(8), "hex");
+
+  const queueVoteSig = await program.methods
+    .vote(
+      voteComputationOffset,
+      POLL_ID,
+      Array.from(ciphertext[0]),
+      Array.from(publicKey),
+      new anchor.BN(deserializeLE(nonce).toString())
+    )
+    .accountsPartial({
+      computationAccount: getComputationAccAddress(
+        getArciumEnv().arciumClusterOffset,
+        voteComputationOffset
+      ),
+      clusterAccount: clusterAccount,
+      mxeAccount: getMXEAccAddress(program.programId),
+      mempoolAccount: getMempoolAccAddress(getArciumEnv().arciumClusterOffset),
+      executingPool: getExecutingPoolAccAddress(getArciumEnv().arciumClusterOffset),
+      compDefAccount: getCompDefAccAddress(
+        program.programId,
+        Buffer.from(getCompDefAccOffset("vote")).readUInt32LE()
+      ),
+      authority: owner.publicKey,
+    })
+    .rpc({ skipPreflight: true, commitment: "confirmed" });
+  console.log(`Queue vote for poll ${POLL_ID} sig is `, queueVoteSig);
+
+  const finalizeSig = await awaitComputationFinalization(
+    provider as anchor.AnchorProvider,
+    voteComputationOffset,
+    program.programId,
+    "confirmed"
+  );
+  console.log(`Finalize vote for poll ${POLL_ID} sig is `, finalizeSig);
+
+  const voteEvent = await voteEventPromise;
+  console.log(
+    `Vote casted for poll ${POLL_ID} at timestamp `,
+    voteEvent.timestamp.toString()
+  );
+}
+// Voting Results
+for (let i = 0; i < POLL_IDS.length; i++) {
+  const POLL_ID = POLL_IDS[i];
+  const expectedOutcome = voteOutcomes[i];
+
+  const revealEventPromise = awaitEvent("revealResultEvent");
+
+  const revealComputationOffset = new anchor.BN(randomBytes(8), "hex");
+
+  const revealQueueSig = await program.methods
+    .revealResult(revealComputationOffset, POLL_ID)
+    .accountsPartial({
+      computationAccount: getComputationAccAddress(
+        getArciumEnv().arciumClusterOffset,
+        revealComputationOffset
+      ),
+      clusterAccount: clusterAccount,
+      mxeAccount: getMXEAccAddress(program.programId),
+      mempoolAccount: getMempoolAccAddress(getArciumEnv().arciumClusterOffset),
+      executingPool: getExecutingPoolAccAddress(getArciumEnv().arciumClusterOffset),
+      compDefAccount: getCompDefAccAddress(
+        program.programId,
+        Buffer.from(getCompDefAccOffset("reveal_result")).readUInt32LE()
+      ),
+    })
+    .rpc({ skipPreflight: true, commitment: "confirmed" });
+  console.log(`Reveal queue for poll ${POLL_ID} sig is `, revealQueueSig);
+
+  const revealFinalizeSig = await awaitComputationFinalization(
+    provider as anchor.AnchorProvider,
+    revealComputationOffset,
+    program.programId,
+    "confirmed"
+  );
+  console.log(
+    `Reveal finalize for poll ${POLL_ID} sig is `,
+    revealFinalizeSig
+  );
+
+  const revealEvent = await revealEventPromise;
+  console.log(
+    `Decrypted winner for poll ${POLL_ID} is `,
+    revealEvent.output
+  );
+  expect(revealEvent.output).to.equal(expectedOutcome);
+}
   });
   async function initVoteCompDef(
     program: Program<WsMpcVotes>,
