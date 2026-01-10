@@ -46,8 +46,8 @@ All vote counting operations are performed off-chain within Arcium's secure MPC 
 ### Required Software
 
 - **Rust**: Latest stable version (1.70+)
-- **Solana CLI**: v1.18.0 or later
-- **Anchor Framework**: v0.30.0 or later
+- **Solana CLI**: Minimum version 2.3.13
+- **Anchor Framework**: Minimum version 0.32.1
 - **Node.js**: v18.0 or later
 - **Yarn** or **npm**: For dependency management
 - **Docker**: Required for Arcium local development and must be running before executing Arcium commands
@@ -56,7 +56,7 @@ All vote counting operations are performed off-chain within Arcium's secure MPC 
 
 - Solana keypair configured for development (default: `~/.config/solana/`)
 - Arcium environment variables configured (see `@arcium-hq/client` documentation)
-- Access to Arcium MPC network (localnet/devnet/mainnet)
+- Access to Arcium MPC network (localnet)
 
 ### Installation
 
@@ -81,11 +81,9 @@ Install Solana CLI, Anchor Framework, and Node.js dependencies. Ensure Docker is
 
 ### Configuration
 
-The test suite supports multiple environment configurations:
+The test suite supports localnet configuration:
 
 - **Localnet**: Uses `ARCIUM_CLUSTER_PUBKEY` from environment variables
-- **Devnet/Testnet**: Configure `CLUSTER_OFFSET` constant in test file
-- **Mainnet**: Configure production cluster offset and network settings
 
 ## Architecture
 
@@ -260,7 +258,7 @@ These events enable off-chain monitoring, auditing, and real-time dashboards whi
 
 ### Core Technologies
 
-- **Anchor Framework v0.30+**: Solana program development framework providing type-safe account management and IDL generation
+- **Anchor Framework v0.32.1+**: Solana program development framework providing type-safe account management and IDL generation
 - **Arcium Anchor**: Production-ready integration layer for MPC operations on Solana, enabling seamless confidential computing
 - **Arcium Client SDK**: TypeScript/JavaScript SDK for interacting with Arcium's MPC network and managing computation definitions
 - **Arcis Framework**: Domain-specific language for defining confidential computing circuits in Rust
